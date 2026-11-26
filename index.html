@@ -1,0 +1,1583 @@
+﻿<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Baza Sprzętu OSP – Wyszukiwarka Zasobów Ratowniczych</title>
+
+    <!-- KONFIGURACJA PWA & URZĄDZENIA MOBILNE (ANDROID / iOS) -->
+    <meta name="theme-color" content="#dc2626">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Sprzęt OSP">
+    <link id="pwaManifest" rel="manifest" href="">
+    <link id="appleTouchIcon" rel="apple-touch-icon" href="">
+
+    <!-- Czcionka Inter dla maksymalnej czytelności na telefonach i komputerach -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        fire: {
+                            red: '#dc2626',      /* Czerwień strażacka */
+                            darkRed: '#b91c1c',
+                            navy: '#1E293B',     /* Ciemny granat/grafit */
+                            slate: '#0F172A',
+                            yellow: '#FACC15',   /* Ostrzegawczy żółty KSRG */
+                            bg: '#F8FAFC'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-fire-bg text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-fire-red selection:text-white">
+
+    <!-- BANER TRYBU OFFLINE (widoczny automatycznie przy braku zasięgu) -->
+    <div id="offlineBanner" class="hidden bg-amber-500 text-slate-950 px-4 py-2 text-xs sm:text-sm font-bold text-center border-b border-amber-600 shadow-sm">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-2">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 2.829a4.978 4.978 0 01-1.414-2.83m-1.414 5.658a9 9 0 01-2.167-9.238m7.824 2.167a1 1 0 111.414 1.414m-1.414-1.414L3 3" />
+            </svg>
+            <span>Tryb OFFLINE (brak połączenia z internetem) – korzystasz z zapamiętanej kopii bazy z dnia: <span id="offlineCacheDate" class="underline">brak danych</span>.</span>
+        </div>
+    </div>
+
+    <!-- GÓRNY PASEK NAWIGACYJNY -->
+    <header class="bg-fire-navy text-white shadow-lg border-b-4 border-fire-red sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <!-- Herb / Ikona Strażacka -->
+                <div class="w-11 h-11 rounded-xl bg-fire-red flex items-center justify-center shadow-inner shrink-0 border border-red-400/30">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-baseline gap-2">
+                        <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white leading-none">
+                            BAZA SPRZĘTU <span class="text-fire-yellow">OSP</span>
+                            <span class="text-xs font-semibold text-slate-300 tracking-wide ml-1">by MOOSE</span>
+                        </h1>
+                        <span id="dataSourceBadge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-700 text-slate-300 border border-slate-600 self-center">
+                            Tryb lokalny (Demo)
+                        </span>
+                    </div>
+                    <p id="headerStatsSubtitle" class="text-xs text-slate-300 mt-1">Rejestr wyposażenia i zasobów operacyjnych jednostek</p>
+                </div>
+            </div>
+
+            <!-- Przyciski akcji w nagłówku -->
+            <div class="flex items-center gap-2">
+                <!-- Przycisk instalacji PWA na telefonie -->
+                <button id="installAppBtn" onclick="obsluzInstalacjePWA()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-fire-yellow hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold transition shadow-sm cursor-pointer">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                    </svg>
+                    <span>Zainstaluj na telefonie</span>
+                </button>
+
+                <button onclick="eksportujCSV()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-700/80 hover:bg-slate-600 text-slate-100 text-xs sm:text-sm font-medium transition border border-slate-600 cursor-pointer" title="Pobierz widoczne wyniki jako plik CSV">
+                    <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span class="hidden md:inline">Eksport CSV</span>
+                </button>
+                <button onclick="otworzModalInstrukcji()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-fire-red hover:bg-fire-darkRed text-white text-xs sm:text-sm font-semibold transition shadow-sm cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+                    </svg>
+                    <span class="hidden sm:inline">Baza Google Sheets</span>
+                </button>
+                <button onclick="wylogujIZablokuj()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold transition border border-slate-600 cursor-pointer" title="Zablokuj dostęp i wyloguj z tego urządzenia">
+                    <svg class="w-4 h-4 text-fire-yellow" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                    <span class="hidden md:inline">Zablokuj</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- EKRAN LOGOWANIA / BLOKADY DOSTĘPU (PIN / WSPÓLNE HASŁO) -->
+    <div id="lockScreen" class="fixed inset-0 z-40 bg-fire-navy/95 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border-t-4 border-fire-red overflow-hidden">
+            <div class="p-6 sm:p-7 space-y-5">
+                <div class="flex flex-col items-center text-center">
+                    <div class="w-14 h-14 rounded-2xl bg-fire-red text-white flex items-center justify-center shadow-md mb-3 border border-red-400/30">
+                        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                    </div>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded text-[11px] font-extrabold bg-fire-yellow text-slate-950 border border-amber-400 mb-2">
+                        DOSTĘP DLA STRAŻAKÓW
+                    </span>
+                    <h2 class="text-xl font-extrabold text-slate-900 tracking-tight flex flex-col items-center">
+                        <span>Baza Sprzętu OSP</span>
+                        <span class="text-xs font-semibold text-slate-500 mt-1 tracking-wide">by MOOSE</span>
+                    </h2>
+                    <div class="w-12 h-px bg-slate-200 my-2.5"></div>
+                    <p class="text-xs sm:text-sm text-slate-500">
+                        Wpisz wspólny PIN lub hasło dostępu. Po zatwierdzeniu dostęp zostanie zapamiętany na tym urządzeniu.
+                    </p>
+                </div>
+
+                <form id="loginForm" onsubmit="obsluzLogowanie(event)" class="space-y-4">
+                    <div>
+                        <label for="accessCodeInput" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                            PIN lub hasło dostępu
+                        </label>
+                        <div class="relative">
+                            <input
+                                type="password"
+                                id="accessCodeInput"
+                                autocomplete="current-password"
+                                inputmode="text"
+                                placeholder="Wpisz PIN / hasło..."
+                                required
+                                class="block w-full px-4 py-3 pr-12 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-fire-red focus:border-fire-red focus:bg-white transition text-base font-bold tracking-wider"
+                            >
+                            <button
+                                type="button"
+                                onclick="przelaczWidocznoscHasla()"
+                                class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                                title="Pokaż lub ukryj hasło / PIN"
+                            >
+                                <svg id="eyeIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <p id="loginErrorMsg" class="hidden text-xs font-bold text-fire-red bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                        Nieprawidłowy PIN lub hasło. Spróbuj ponownie.
+                    </p>
+
+                    <button
+                        type="submit"
+                        class="w-full py-3 px-4 bg-fire-red hover:bg-fire-darkRed text-white font-extrabold rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer text-sm sm:text-base"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
+                        </svg>
+                        <span>Odblokuj bazę sprzętu</span>
+                    </button>
+                </form>
+            </div>
+            <div class="bg-slate-50 px-6 py-3 border-t border-slate-200 text-[11px] text-slate-500 text-center">
+                Aplikacja działa offline w pamięci przeglądarki urządzenia.
+            </div>
+        </div>
+    </div>
+
+    <!-- GŁÓWNA ZAWARTOŚĆ (ukryta do czasu wpisania poprawnego PIN-u / hasła) -->
+    <main id="appShell" class="hidden flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- SEKCJA 1 i 2: WYSZUKIWARKA, FILTRY I PIKTOGRAMY SPRZĘTU -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-5">
+            
+            <!-- Wiersz 1: Pełnej szerokości pasek wyszukiwania -->
+            <div class="space-y-3.5">
+                <div class="relative">
+                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+                        <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
+                    <input 
+                        type="text" 
+                        id="searchInput" 
+                        placeholder="Wpisz sprzęt (np. dron, quad, pompa), jednostkę lub obszar..." 
+                        class="block w-full pl-11 pr-10 py-3 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-fire-red focus:border-fire-red focus:bg-white transition text-sm sm:text-base font-medium"
+                    >
+                    <button 
+                        id="clearSearchBtn" 
+                        onclick="wyczyscSzukanie()" 
+                        class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                        title="Wyczyść wyszukiwanie"
+                    >
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Wiersz 2: Połowa po lewej - Wybór obszaru, połowa po prawej - Tylko KSRG -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-center">
+                    <!-- Lewa połowa: Wybór obszaru -->
+                    <div class="relative">
+                        <select 
+                            id="obszarFilter" 
+                            class="block w-full pl-3.5 pr-9 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-fire-red focus:border-fire-red focus:bg-white transition text-sm font-medium appearance-none cursor-pointer"
+                        >
+                            <option value="ALL">Wszystkie obszary</option>
+                        </select>
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Prawa połowa: Przełącznik tylko KSRG -->
+                    <div>
+                        <label class="flex items-center justify-between w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl cursor-pointer transition select-none">
+                            <span class="flex items-center gap-2 text-sm font-bold text-slate-800">
+                                <span class="w-2.5 h-2.5 rounded-full bg-fire-yellow border border-amber-500"></span>
+                                Tylko KSRG
+                            </span>
+                            <div class="relative inline-flex items-center">
+                                <input type="checkbox" id="ksrgOnlyToggle" class="sr-only peer">
+                                <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-fire-red rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-fire-red"></div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Szybki wybór piktogramami -->
+            <div class="pt-1 border-t border-slate-100">
+                <div class="flex items-center justify-between mb-2.5">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-fire-red" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        </svg>
+                        Szybki wybór sprzętu (kliknij ikonę):
+                    </span>
+                    <button id="resetAllBtn" onclick="resetujWszystkieFiltry()" class="hidden text-xs font-semibold text-fire-red hover:underline cursor-pointer">
+                        Resetuj wszystkie filtry ×
+                    </button>
+                </div>
+
+                <!-- Siatka kafelków z piktogramami -->
+                <div id="categoryGrid" class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2.5">
+                    <!-- Kafelki generowane dynamicznie przez JS dla spójności stanu -->
+                </div>
+            </div>
+        </section>
+
+        <!-- PASEK PODSUMOWANIA WYNIKÓW -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div id="resultsSummary" class="text-sm sm:text-base font-semibold text-slate-700">
+                Ładowanie bazy sprzętu...
+            </div>
+            <div class="flex items-center gap-2 text-xs text-slate-500">
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-fire-yellow border border-amber-500"></span>
+                <span>KSRG – Krajowy System Ratowniczo-Gaśniczy</span>
+            </div>
+        </div>
+
+        <!-- SEKCJA 3: WYNIKI WYSZUKIWANIA (KARTY) -->
+        <section id="resultsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            <!-- Karty generowane przez JavaScript -->
+        </section>
+
+        <!-- STAN BRAKU WYNIKÓW -->
+        <div id="emptyState" class="hidden bg-white rounded-2xl border border-slate-200 p-10 text-center max-w-lg mx-auto my-8 shadow-sm">
+            <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </div>
+            <h3 class="text-lg font-bold text-slate-800">Nie znaleziono pasującego sprzętu</h3>
+            <p class="text-sm text-slate-500 mt-1.5">
+                Spróbuj wpisać inną frazę, zmienić obszar lub wyłączyć filtr jednostek KSRG.
+            </p>
+            <button onclick="resetujWszystkieFiltry()" class="mt-5 px-5 py-2.5 bg-fire-red hover:bg-fire-darkRed text-white text-sm font-semibold rounded-xl transition shadow-sm cursor-pointer">
+                Pokaż cały sprzęt w bazie
+            </button>
+        </div>
+
+    </main>
+
+    <!-- STOPKA -->
+    <footer class="bg-white border-t border-slate-200 mt-12 py-6">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+            <div>
+                <span class="font-bold text-slate-700">Baza Sprzętu OSP</span> • Aplikacja PWA (0 zł kosztów utrzymania, obsługa trybu offline).
+            </div>
+            <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+                <button onclick="otworzModalInstalacji()" class="text-slate-700 font-semibold hover:text-fire-red hover:underline cursor-pointer">
+                    Dodaj ikonę na ekran telefonu
+                </button>
+                <span>•</span>
+                <button onclick="otworzModalInstrukcji()" class="text-fire-red font-semibold hover:underline cursor-pointer">
+                    Jak podpiąć Arkusz Google?
+                </button>
+                <span>•</span>
+                <span>Wersja 2.0 PWA</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- MODAL 1: INSTRUKCJA INSTALACJI NA TELEFONIE (ANDROID / iOS) -->
+    <div id="installModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="bg-fire-navy px-6 py-4 flex items-center justify-between border-b-4 border-fire-yellow">
+                <div class="flex items-center gap-3">
+                    <img id="modalPreviewIcon" src="" alt="Ikona OSP" class="w-10 h-10 rounded-xl shadow-md border border-white/20 bg-fire-red">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-extrabold text-white leading-tight">
+                            Zainstaluj aplikację na telefonie
+                        </h2>
+                        <p class="text-xs text-slate-300">Działa bez paska przeglądarki i w trybie offline</p>
+                    </div>
+                </div>
+                <button onclick="zamknijModalInstalacji()" class="text-slate-300 hover:text-white p-1 cursor-pointer">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-4 text-sm text-slate-700">
+                <!-- Przycisk natychmiastowej instalacji (jeśli przeglądarka wspiera beforeinstallprompt) -->
+                <div id="nativeInstallSection" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-center space-y-2.5">
+                    <p class="text-xs font-bold text-emerald-900">Twoja przeglądarka obsługuje szybką instalację jednym kliknięciem:</p>
+                    <button onclick="wywolajNatywnaInstalacje()" class="w-full py-3 px-4 bg-fire-red hover:bg-fire-darkRed text-white font-extrabold rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        <span>Zainstaluj teraz jako aplikację</span>
+                    </button>
+                </div>
+
+                <!-- Instrukcja dla iPhone (iOS Safari) -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2.5">
+                    <div class="flex items-center gap-2 font-extrabold text-slate-900">
+                        <span class="px-2 py-0.5 rounded bg-slate-800 text-white text-[11px]">iPhone / iPad (Safari)</span>
+                    </div>
+                    <ol class="space-y-2 text-xs text-slate-700">
+                        <li class="flex items-center gap-2.5">
+                            <span class="w-5 h-5 rounded-full bg-fire-red text-white font-bold flex items-center justify-center shrink-0">1</span>
+                            <span>Kliknij ikonę <strong>Udostępnij</strong> na dolnym pasku Safari:
+                                <span class="inline-flex items-center justify-center px-1.5 py-0.5 bg-white border border-slate-300 rounded text-blue-600 font-bold ml-1">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                                </span>
+                            </span>
+                        </li>
+                        <li class="flex items-center gap-2.5">
+                            <span class="w-5 h-5 rounded-full bg-fire-red text-white font-bold flex items-center justify-center shrink-0">2</span>
+                            <span>Przewiń w dół i wybierz <strong>„Do ekranu początkowego”</strong> <span class="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-bold">+</span>, a następnie <strong>Dodaj</strong>.</span>
+                        </li>
+                    </ol>
+                </div>
+
+                <!-- Instrukcja dla Android (Chrome) -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2.5">
+                    <div class="flex items-center gap-2 font-extrabold text-slate-900">
+                        <span class="px-2 py-0.5 rounded bg-emerald-700 text-white text-[11px]">Android (Google Chrome)</span>
+                    </div>
+                    <ol class="space-y-2 text-xs text-slate-700">
+                        <li class="flex items-center gap-2.5">
+                            <span class="w-5 h-5 rounded-full bg-fire-red text-white font-bold flex items-center justify-center shrink-0">1</span>
+                            <span>Kliknij menu <strong>trzech kropek (⋮)</strong> w prawym górnym rogu przeglądarki.</span>
+                        </li>
+                        <li class="flex items-center gap-2.5">
+                            <span class="w-5 h-5 rounded-full bg-fire-red text-white font-bold flex items-center justify-center shrink-0">2</span>
+                            <span>Wybierz <strong>„Dodaj do ekranu głównego”</strong> lub <strong>„Zainstaluj aplikację”</strong>.</span>
+                        </li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="bg-slate-50 px-6 py-3.5 border-t border-slate-200 flex justify-end">
+                <button onclick="zamknijModalInstalacji()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold rounded-xl transition cursor-pointer">
+                    Rozumiem
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: INSTRUKCJA PODPIĘCIA ARKUSZA GOOGLE (ZERO KOSZTÓW) -->
+    <div id="infoModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-fade-in">
+            <div class="bg-fire-navy px-6 py-4 flex items-center justify-between border-b-4 border-fire-red">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <svg class="w-5 h-5 text-fire-yellow" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Darmowa baza danych z Arkusza Google
+                </h2>
+                <button onclick="zamknijModalInstrukcji()" class="text-slate-300 hover:text-white p-1 cursor-pointer">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            
+            <div class="p-6 space-y-4 text-sm text-slate-700 max-h-[80vh] overflow-y-auto">
+                <p class="leading-relaxed">
+                    Aplikacja działa w 100% bezpłatnie. Aby naczelnicy lub gospodarze jednostek mogli wygodnie aktualizować sprzęt bez edycji kodu, możesz podpiąć zwykły <strong>Arkusz Google</strong>:
+                </p>
+
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2.5">
+                    <div class="font-bold text-slate-900">Krok 1: Utwórz Arkusz Google z następującymi kolumnami w 1. wierszu:</div>
+                    <code class="block bg-slate-800 text-emerald-300 p-2.5 rounded-lg text-xs overflow-x-auto font-mono">
+                        Jednostka;KSRG;Obszar;Kategoria;Sprzet;Uwagi
+                    </code>
+                    <p class="text-xs text-slate-500">
+                        * W kolumnie <strong>KSRG</strong> wpisuj <code>TAK</code> lub <code>NIE</code>.<br>
+                        * W kolumnie <strong>Obszar</strong> wpisz nazwę gminy, rejonu lub obszaru działania jednostki.<br>
+                        * Kolumna <strong>Uwagi</strong> jest opcjonalna (np. dodatkowe wyposażenie lub gotowość).
+                    </p>
+                </div>
+
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                    <div class="font-bold text-slate-900">Krok 2: Opublikuj arkusz jako CSV</div>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        W Arkuszu Google kliknij: <strong>Plik → Udostępnij → Opublikuj w internecie</strong>. Wybierz swój arkusz, jako format ustaw <strong>Wartości rozdzielone przecinkami (.csv)</strong> i kliknij <em>Opublikuj</em>. Skopiuj wygenerowany link.
+                    </p>
+                </div>
+
+                <!-- Testowe wczytanie linku CSV na żywo -->
+                <div class="bg-amber-50/70 p-4 rounded-xl border border-amber-200 space-y-2.5">
+                    <label for="liveCsvUrlInput" class="block font-bold text-slate-900 text-xs uppercase tracking-wider">
+                        Przetestuj własny link CSV na żywo (lub wklej go na stałe w kodzie pliku):
+                    </label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input 
+                            type="url" 
+                            id="liveCsvUrlInput" 
+                            placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv" 
+                            class="flex-grow px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-fire-red"
+                        >
+                        <button onclick="zaladujZFormularzaModala()" class="px-4 py-2 bg-fire-red hover:bg-fire-darkRed text-white font-semibold rounded-lg text-xs transition shrink-0 cursor-pointer">
+                            Wczytaj dane
+                        </button>
+                    </div>
+                    <p id="modalStatusMsg" class="text-xs font-medium hidden"></p>
+                </div>
+            </div>
+
+            <div class="bg-slate-50 px-6 py-3.5 border-t border-slate-200 flex justify-end">
+                <button onclick="zamknijModalInstrukcji()" class="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold rounded-xl transition cursor-pointer">
+                    Zamknij
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * KONFIGURACJA DOSTĘPU I BAZY DANYCH (ZERO KOSZTÓW)
+         * ============================================================================
+         * WSPÓLNY PIN / HASŁO DOSTĘPU:
+         * Zmień wartość poniżej, aby ustawić własny PIN lub wspólne hasło dla strażaków.
+         * Domyślnie ustawione na: "1925"
+         */
+        const DOSTEP_HASLO_PIN = "1925";
+
+        /**
+         * Jeśli chcesz na stałe podpiąć swój Arkusz Google (opublikowany jako CSV),
+         * wklej jego adres URL pomiędzy cudzysłowy poniżej.
+         * Przykład: const GOOGLE_SHEETS_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-.../pub?output=csv";
+         */
+        const GOOGLE_SHEETS_CSV_URL = "https://docs.google.com/spreadsheets/d/1DIsSMRUnn3SSApHuzXyy1vLJO98z1dQh_ENhoTci_fo/edit?usp=sharing";
+
+        // Klucze pamięci lokalnej (autoryzacja, tryb offline + zapamiętany link arkusza)
+        const STORAGE_AUTH_KEY = "osp_baza_sprzetu_auth_v1";
+        const STORAGE_DATA_KEY = "osp_baza_sprzetu_cache_v2";
+        const STORAGE_META_KEY = "osp_baza_sprzetu_meta_v2";
+        const STORAGE_CUSTOM_URL_KEY = "osp_baza_sprzetu_csv_url_v2";
+
+        /**
+         * ============================================================================
+         * GENERATOR IKONY STRAŻACKIEJ (SVG -> PNG 192x192 & 512x512) ORAZ MANIFESTU PWA
+         * ============================================================================
+         */
+        function generujIkoneStrazackaPNG(rozmiar) {
+            return new Promise((resolve) => {
+                // Wektorowa tarcza strażacka OSP z płomieniem i krzyżem ratowniczym
+                const svgString = `
+                <svg xmlns="http://www.w3.org/2000/svg" width="${rozmiar}" height="${rozmiar}" viewBox="0 0 512 512">
+                    <defs>
+                        <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#ef4444"/>
+                            <stop offset="55%" stop-color="#dc2626"/>
+                            <stop offset="100%" stop-color="#991b1b"/>
+                        </linearGradient>
+                        <linearGradient id="goldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#fef08a"/>
+                            <stop offset="50%" stop-color="#facc15"/>
+                            <stop offset="100%" stop-color="#eab308"/>
+                        </linearGradient>
+                    </defs>
+                    <!-- Tło z zaokrąglonymi rogami -->
+                    <rect width="512" height="512" rx="108" fill="url(#bgGrad)"/>
+                    <!-- Wewnętrzna ramka ostrzegawcza -->
+                    <rect x="24" y="24" width="464" height="464" rx="88" fill="none" stroke="url(#goldGrad)" stroke-width="10" stroke-opacity="0.85"/>
+                    <!-- Tarcza herbowa w tle -->
+                    <path d="M256 68 L402 122 V252 C402 346 340 414 256 446 C172 414 110 346 110 252 V122 Z" fill="#1e293b" stroke="url(#goldGrad)" stroke-width="12"/>
+                    <!-- Płomień strażacki -->
+                    <path d="M256 122 C288 168 332 198 332 254 C332 298 298 332 256 332 C214 332 180 298 180 254 C180 226 196 202 212 186 C208 210 222 224 234 224 C224 192 238 152 256 122 Z" fill="url(#goldGrad)"/>
+                    <!-- Wewnętrzny rdzeń płomienia -->
+                    <path d="M256 218 C272 240 288 256 288 280 C288 300 274 316 256 316 C238 316 224 300 224 280 C224 262 238 242 256 218 Z" fill="#dc2626"/>
+                    <!-- Napis OSP na dole tarczy -->
+                    <text x="256" y="394" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="64" fill="#ffffff" text-anchor="middle" letter-spacing="4">OSP</text>
+                </svg>`;
+
+                const img = new Image();
+                const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(svgBlob);
+
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = rozmiar;
+                    canvas.height = rozmiar;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, rozmiar, rozmiar);
+                    URL.revokeObjectURL(url);
+                    resolve(canvas.toDataURL('image/png'));
+                };
+                img.src = url;
+            });
+        }
+
+        async function inicjalizujPWA() {
+            try {
+                // 1. Wygeneruj ikony PNG 192x192 oraz 512x512 w pamięci przeglądarki
+                const [icon192, icon512] = await Promise.all([
+                    generujIkoneStrazackaPNG(192),
+                    generujIkoneStrazackaPNG(512)
+                ]);
+
+                // Ustaw ikonę dla iOS (Apple Touch Icon) oraz podgląd w modalu
+                const appleIconEl = document.getElementById('appleTouchIcon');
+                if (appleIconEl) appleIconEl.href = icon192;
+                const modalIconEl = document.getElementById('modalPreviewIcon');
+                if (modalIconEl) modalIconEl.src = icon192;
+
+                // 2. Utwórz Web App Manifest jako Blob URL (bez paska przeglądarki: display: "standalone")
+                const manifestObj = {
+                    name: "Baza Sprzętu OSP",
+                    short_name: "Sprzęt OSP",
+                    description: "Wyszukiwarka sprzętu i zasobów ratowniczych jednostek OSP",
+                    start_url: window.location.href.split('#')[0],
+                    display: "standalone",
+                    orientation: "portrait-primary",
+                    theme_color: "#dc2626",
+                    background_color: "#f8fafc",
+                    icons: [
+                        {
+                            src: icon192,
+                            sizes: "192x192",
+                            type: "image/png",
+                            purpose: "any maskable"
+                        },
+                        {
+                            src: icon512,
+                            sizes: "512x512",
+                            type: "image/png",
+                            purpose: "any maskable"
+                        }
+                    ]
+                };
+
+                const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                const manifestUrl = URL.createObjectURL(manifestBlob);
+                document.getElementById('pwaManifest').setAttribute('href', manifestUrl);
+
+                // 3. Rejestracja lekkiego Service Workera (gdy środowisko pozwala na Blob/HTTPS)
+                if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                    const swCode = `
+                        const CACHE_NAME = 'osp-sprzet-shell-v1';
+                        self.addEventListener('install', (event) => {
+                            self.skipWaiting();
+                        });
+                        self.addEventListener('activate', (event) => {
+                            event.waitUntil(self.clients.claim());
+                        });
+                        self.addEventListener('fetch', (event) => {
+                            if (event.request.method !== 'GET') return;
+                            event.respondWith(
+                                fetch(event.request)
+                                    .then((response) => {
+                                        const resClone = response.clone();
+                                        caches.open(CACHE_NAME).then((cache) => {
+                                            cache.put(event.request, resClone).catch(() => {});
+                                        });
+                                        return response;
+                                    })
+                                    .catch(() => caches.match(event.request))
+                            );
+                        });
+                    `;
+                    try {
+                        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                        const swUrl = URL.createObjectURL(swBlob);
+                        await navigator.serviceWorker.register(swUrl);
+                    } catch (swErr) {
+                        // Część przeglądarek blokuje SW z Blob URL – aplikacja korzysta wtedy z pełnego fallbacku w localStorage
+                        console.info("PWA działa z pamięcią offline localStorage.");
+                    }
+                }
+            } catch (err) {
+                console.warn("Błąd inicjalizacji zasobów PWA:", err);
+            }
+        }
+
+        // Obsługa natywnego zdarzenia instalacji na Androidzie / Chrome
+        let deferredInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            const nativeSection = document.getElementById('nativeInstallSection');
+            if (nativeSection) nativeSection.classList.remove('hidden');
+        });
+
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null;
+            const installBtn = document.getElementById('installAppBtn');
+            if (installBtn) installBtn.classList.add('hidden');
+            zamknijModalInstalacji();
+        });
+
+        function obsluzInstalacjePWA() {
+            if (deferredInstallPrompt) {
+                wywolajNatywnaInstalacje();
+            } else {
+                otworzModalInstalacji();
+            }
+        }
+
+        async function wywolajNatywnaInstalacje() {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            const { outcome } = await deferredInstallPrompt.userChoice;
+            if (outcome === 'accepted') {
+                deferredInstallPrompt = null;
+            }
+        }
+
+        function otworzModalInstalacji() {
+            document.getElementById('installModal').classList.remove('hidden');
+        }
+
+        function zamknijModalInstalacji() {
+            document.getElementById('installModal').classList.add('hidden');
+        }
+
+        /**
+         * ============================================================================
+         * BIBLIOTEKA IKON I DYNAMICZNE KAFELKI Z UNIKATOWYCH WARTOŚCI KOLUMNY "SPRZĘT"
+         * ============================================================================
+         */
+        const IKONY_SLOWNIK = {
+            all: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>`,
+            dron: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 5l4 4m6 0l4-4M5 19l4-4m6 0l4 4"/><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/></svg>`,
+            quad: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 17.5H2v-4l3-2.5h5l2-3h4l3 3.5v6h-1.5M9 17.5h6M10 11h6"/></svg>`,
+            /* Wyraźna łódź motorowa z kadłubem, sterówką i falą */
+            lodz: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13l2.5 4h13.5l2.5-4H3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 13l2-4h5l2 4"/><path stroke-linecap="round" stroke-linejoin="round" d="M11 9V6h2"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 20c2 1 4 1 6 0s4-1 6 0 4 1 6 0"/></svg>`,
+            /* Skuter wodny (jet-ski) na fali */
+            skuterWodny: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15c3 0 6-2 10-2h5l3 2.5-2 1.5H5l-2-2z"/><path stroke-linecap="round" stroke-linejoin="round" d="M13 13l2-4h2.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 13l1.5-2h3"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 20c2.5 1 5 1 7.5 0s5-1 7.5 0 3.5.8 5 0"/></svg>`,
+            /* Namiot ratowniczy / pneumatyczny */
+            namiot: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3L2 20h20L12 3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v17"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 12l-3.5 8M12 12l3.5 8"/></svg>`,
+            /* Parawan osłonowy 3-skrzydłowy do wypadków */
+            parawan: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6l6-2v14l-6 2V6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 4l6 2v14l-6-2V4z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 6l6-2v14l-6 2V6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 20v1.5M9 18v1.5M15 20v1.5M21 18v1.5"/></svg>`,
+            /* Podnośnik hydrauliczny SHD na podwoziu ciężarowym (łamane ramię + kosz) */
+            shd: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="15" width="14" height="4" rx="1"/><path stroke-linecap="round" stroke-linejoin="round" d="M16 15h4l2 2.5V19h-6v-4z"/><circle cx="5.5" cy="19.5" r="1.8"/><circle cx="13" cy="19.5" r="1.8"/><circle cx="19" cy="19.5" r="1.8"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l4-6 8-4"/><rect x="17" y="3" width="4" height="3" rx="0.5"/></svg>`,
+            /* Drabina mechaniczna SD na pojeździe */
+            sd: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="15" width="14" height="4" rx="1"/><path stroke-linecap="round" stroke-linejoin="round" d="M16 15h4l2 2.5V19h-6v-4z"/><circle cx="5.5" cy="19.5" r="1.8"/><circle cx="13" cy="19.5" r="1.8"/><circle cx="19" cy="19.5" r="1.8"/><path stroke-linecap="round" stroke-linejoin="round" d="M4 15L19 4M6 16.5L21 5.5M8 12l1.5 1.5M12 9l1.5 1.5M16 6l1.5 1.5"/></svg>`,
+            /* Pszczoła / szerszeń (ochrona przed owadami błonkoskrzydłymi) */
+            pszczola: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><ellipse cx="12" cy="14" rx="4.5" ry="6"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 12.5h8M8 15.5h8"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 11C5.5 9.5 4 7 6 5.5c2-1.5 4.5.5 5 3.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M15.5 11c3-1.5 4.5-4 2.5-5.5-2-1.5-4.5.5-5 3.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 8l-1.5-2.5M13.5 8l1.5-2.5M12 20v2"/></svg>`,
+            /* Ciężki samochód gaśniczy (GCBA / Star 244 / 200 / 266) */
+            ciezkiGasniczy: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="8" width="13" height="9" rx="1"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 10h4.5l2.5 3.5V17h-7v-7z"/><path stroke-linecap="round" stroke-linejoin="round" d="M5 11h7M5 14h7"/><path stroke-linecap="round" stroke-linejoin="round" d="M18 8V6.5"/><circle cx="6" cy="18.5" r="2"/><circle cx="11" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg>`,
+            /* Samochód terenowy 4x4 typu Pick-up */
+            pickup: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12h7V8h5.5l2.5 4h4.5v5H2v-5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4"/><circle cx="6.5" cy="18" r="2.3"/><circle cx="17.5" cy="18" r="2.3"/></svg>`,
+            /* Wojskowa kuchnia polowa na przyczepie z kominem i kotłami */
+            kuchniaPolowa: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="6" rx="1"/><path stroke-linecap="round" stroke-linejoin="round" d="M2 15h3M8 11V9h3v2M13 11V9h3v2"/><path stroke-linecap="round" stroke-linejoin="round" d="M17 11V4h2"/><circle cx="12" cy="18.5" r="2.2"/></svg>`,
+            /* Cysterna SCn 18/8 (ciągnik + beczka cysterny) */
+            cysterna: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="8" width="13" height="7" rx="3.5"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 8v7M11 8v7M15 10h4.5l2.5 3v4H2v-2"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="11" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg>`,
+            pompa: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 14a4 4 0 0 0 4 4"/></svg>`,
+            agregat: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>`,
+            termowizja: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>`,
+            pilarka: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>`,
+            medyczny: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m-2-2h4"/></svg>`,
+            hydraulika: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>`,
+            odziez: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>`,
+            pojazd: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13V8a2 2 0 012-2h10l4 4v3m-16 0h16m-16 0v3h2m14-3v3h-2"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/></svg>`,
+            default: `<svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z"/></svg>`
+        };
+
+        /**
+         * Automatycznie dobiera jednoznaczną grafikę SVG na podstawie nazwy sprzętu lub kategorii
+         */
+        function pobierzIkoneDlaSprzetu(nazwaSprzetu, kategoria = '') {
+            if (nazwaSprzetu === 'ALL') return IKONY_SLOWNIK.all;
+
+            const tekst = `${nazwaSprzetu || ''} ${kategoria || ''}`
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/ł/g, 'l');
+
+            // Specyficzne dopasowania wskazane dla floty i wyposażenia OSP
+            if (tekst.includes('skuter')) return IKONY_SLOWNIK.skuterWodny;
+            if (tekst.includes('lodz') || tekst.includes('lodka') || tekst.includes('ponton') || tekst.includes('sanie')) return IKONY_SLOWNIK.lodz;
+            if (tekst.includes('namiot')) return IKONY_SLOWNIK.namiot;
+            if (tekst.includes('parawan')) return IKONY_SLOWNIK.parawan;
+            if (tekst.includes('shd') || tekst.includes('podnosnik')) return IKONY_SLOWNIK.shd;
+            if (tekst.includes('sd 30') || tekst.includes('sd-30') || tekst.includes('sd30') || tekst.includes('drabin')) return IKONY_SLOWNIK.sd;
+            if (tekst.includes('owad') || tekst.includes('pszczol') || tekst.includes('szerszen') || tekst.includes('os')) return IKONY_SLOWNIK.pszczola;
+            if (tekst.includes('kuchnia')) return IKONY_SLOWNIK.kuchniaPolowa;
+            if (tekst.includes('scn') || tekst.includes('cystern')) return IKONY_SLOWNIK.cysterna;
+            if (tekst.includes('star 244') || tekst.includes('star 200') || tekst.includes('star 266') || tekst.includes('gcba') || tekst.includes('ciezki')) return IKONY_SLOWNIK.ciezkiGasniczy;
+            if (tekst.includes('terenow') || tekst.includes('4x4') || tekst.includes('pickup') || tekst.includes('pick-up')) return IKONY_SLOWNIK.pickup;
+
+            // Pozostałe kategorie ogólne
+            if (tekst.includes('dron') || tekst.includes('bsp') || tekst.includes('uav') || tekst.includes('mavic') || tekst.includes('matrice')) return IKONY_SLOWNIK.dron;
+            if (tekst.includes('quad') || tekst.includes('utv') || tekst.includes('atv') || tekst.includes('cfmoto')) return IKONY_SLOWNIK.quad;
+            if (tekst.includes('pomp') || tekst.includes('szlam') || tekst.includes('niagara') || tekst.includes('motopomp') || tekst.includes('osusz')) return IKONY_SLOWNIK.pompa;
+            if (tekst.includes('agregat') || tekst.includes('maszt') || tekst.includes('swiatl') || tekst.includes('najasnic') || tekst.includes('prad') || tekst.includes('generator')) return IKONY_SLOWNIK.agregat;
+            if (tekst.includes('termo') || tekst.includes('flir') || tekst.includes('kamer') || tekst.includes('detektor') || tekst.includes('miernik')) return IKONY_SLOWNIK.termowizja;
+            if (tekst.includes('nozyc') || tekst.includes('rozpier') || tekst.includes('hydraul') || tekst.includes('lukas') || tekst.includes('holmatro')) return IKONY_SLOWNIK.hydraulika;
+            if (tekst.includes('pilark') || tekst.includes('pila') || tekst.includes('stihl') || tekst.includes('husqvarna') || tekst.includes('burz')) return IKONY_SLOWNIK.pilarka;
+            if (tekst.includes('medycz') || tekst.includes('r1') || tekst.includes('aed') || tekst.includes('defibryl') || tekst.includes('deska') || tekst.includes('torba')) return IKONY_SLOWNIK.medyczny;
+            if (tekst.includes('aparat') || tekst.includes('oddech') || tekst.includes('odo') || tekst.includes('ubrani') || tekst.includes('kombinezon') || tekst.includes('ochrona')) return IKONY_SLOWNIK.odziez;
+            if (tekst.includes('samochod') || tekst.includes('gba') || tekst.includes('glm') || tekst.includes('przyczep') || tekst.includes('pojazd')) return IKONY_SLOWNIK.pojazd;
+
+            return IKONY_SLOWNIK.default;
+        }
+
+        /**
+         * ============================================================================
+         * PRZYKŁADOWA BAZA SPRZĘTU OSP (REALISTYCZNE DANE STARTOWE)
+         * ============================================================================
+         */
+        let SPRZET_OSP = [
+            {
+                jednostka: "OSP Opole Lubelskie",
+                ksrg: true,
+                obszar: "Opole Lubelskie",
+                kategoria: "Dron",
+                sprzet: "Dron (BSP) DJI Matrice 30T z kamerą termowizyjną i dalmierzem",
+                uwagi: "Zespół 3 certyfikowanych operatorów UAVO w gotowości"
+            },
+            {
+                jednostka: "OSP Poniatowa",
+                ksrg: true,
+                obszar: "Poniatowa",
+                kategoria: "Quad",
+                sprzet: "Quad CFMoto CForce 850 XC 4x4 + przyczepka transportowa do ewakuacji",
+                uwagi: "Wyposażony w wyciągarkę i oświetlenie pola pracy"
+            },
+            {
+                jednostka: "OSP Wilków",
+                ksrg: true,
+                obszar: "Wilków",
+                kategoria: "Łódź",
+                sprzet: "Łódź płaskodenna aluminiowa ŁP-400 + silnik zaburtowy 30 KM",
+                uwagi: "Przyczepa podłodziowa, pełny zestaw kapoków i rzutek"
+            },
+            {
+                jednostka: "OSP Chodel",
+                ksrg: true,
+                obszar: "Chodel",
+                kategoria: "Pompa",
+                sprzet: "Pompa szlamowa Honda WT40X (wydajność 1640 l/min) + węże tłoczne W-75",
+                uwagi: "Gotowe do pompowania wody mocno zanieczyszczonej"
+            },
+            {
+                jednostka: "OSP Wojciechów",
+                ksrg: true,
+                obszar: "Wojciechów",
+                kategoria: "Termowizja",
+                sprzet: "Kamera termowizyjna FLIR K55 + detektor wielogazowy Dräger",
+                uwagi: "Na wyposażeniu pierwszego wyjazdu GBA"
+            },
+            {
+                jednostka: "OSP Karczmiska",
+                ksrg: true,
+                obszar: "Karczmiska",
+                kategoria: "Agregat",
+                sprzet: "Agregat prądotwórczy trójfazowy FOGO 12 kVA + maszt oświetleniowy LED",
+                uwagi: "Zapas paliwa na 12 godzin ciągłej pracy"
+            },
+            {
+                jednostka: "OSP Niezdów",
+                ksrg: false,
+                obszar: "Opole Lubelskie",
+                kategoria: "Pompa",
+                sprzet: "Motopompa pływająca Niagara 2 + pompa elektryczna zatapialna",
+                uwagi: "Jednostka spoza KSRG, szybki wyjazd do podtopień lokalnych"
+            },
+            {
+                jednostka: "OSP Ratoszyn",
+                ksrg: false,
+                obszar: "Chodel",
+                kategoria: "Pilarka",
+                sprzet: "Pilarka spalinowa do drewna Stihl MS 362 + pilarka do betonu i stali TS 420",
+                uwagi: "Zapasowe łańcuchy z węglikiem spiekanym oraz tarcze"
+            },
+            {
+                jednostka: "OSP Łaziska",
+                ksrg: true,
+                obszar: "Łaziska",
+                kategoria: "Łódź",
+                sprzet: "Ponton ratowniczy z twardą podłogą 380 cm + silnik 15 KM + sanie lodowe",
+                uwagi: "Przystosowany do działań powodziowych oraz ratownictwa lodowego"
+            },
+            {
+                jednostka: "OSP Kraczewice",
+                ksrg: true,
+                obszar: "Poniatowa",
+                kategoria: "Medyczny",
+                sprzet: "Zestaw ratownictwa medycznego PSP R1 + defibrylator AED Zoll + deska ortopedyczna",
+                uwagi: "6 ratowników z aktualnym kursem KPP w jednostce"
+            },
+            {
+                jednostka: "OSP Palikije",
+                ksrg: false,
+                obszar: "Wojciechów",
+                kategoria: "Quad",
+                sprzet: "Pojazd UTV CFMOTO UForce 600 z zabudową gaśniczo-poszukiwawczą",
+                uwagi: "Doskonały do działań poszukiwawczych w trudnym terenie leśnym"
+            },
+            {
+                jednostka: "OSP Słotwiny",
+                ksrg: false,
+                obszar: "Karczmiska",
+                kategoria: "Agregat",
+                sprzet: "Przenośna najaśnica akumulatorowa Pelican 9490 + agregat inwertorowy 3,5 kW",
+                uwagi: "Cicha praca, idealne do oświetlenia lądowiska LPR"
+            },
+            {
+                jednostka: "OSP Józefów nad Wisłą",
+                ksrg: true,
+                obszar: "Józefów nad Wisłą",
+                kategoria: "Dron",
+                sprzet: "Dron DJI Mavic 3 Enterprise Thermal z głośnikiem i reflektorem",
+                uwagi: "Wykorzystywany do poszukiwań osób zaginionych nad Wisłą"
+            },
+            {
+                jednostka: "OSP Prawno",
+                ksrg: false,
+                obszar: "Józefów nad Wisłą",
+                kategoria: "Pompa",
+                sprzet: "Pompa wysokiej wydajności przewoźna na przyczepie (4000 l/min)",
+                uwagi: "Wymaga pojazdu z hakiem kulowym lub zaczepem"
+            }
+        ];
+
+        // Stan filtrów aplikacji
+        let aktywnaKategoria = 'ALL';
+        let aktualniePrzefiltrowane = [...SPRZET_OSP];
+        let bazaZainicjalizowana = false;
+
+        /**
+         * ============================================================================
+         * OBSŁUGA LOGOWANIA PIN / HASŁEM ZAPAMIĘTYWANYM W localStorage
+         * ============================================================================
+         */
+        function czyUzytkownikZalogowany() {
+            try {
+                const zapisanyKod = localStorage.getItem(STORAGE_AUTH_KEY);
+                return zapisanyKod === DOSTEP_HASLO_PIN;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function zastosujStanAutoryzacji(zalogowany) {
+            const lockScreen = document.getElementById('lockScreen');
+            const appShell = document.getElementById('appShell');
+            const errorMsg = document.getElementById('loginErrorMsg');
+            const inputEl = document.getElementById('accessCodeInput');
+
+            if (zalogowany) {
+                lockScreen.classList.add('hidden');
+                appShell.classList.remove('hidden');
+                errorMsg.classList.add('hidden');
+                if (inputEl) inputEl.value = '';
+            } else {
+                appShell.classList.add('hidden');
+                lockScreen.classList.remove('hidden');
+                if (inputEl) {
+                    inputEl.value = '';
+                    setTimeout(() => inputEl.focus(), 50);
+                }
+            }
+        }
+
+        function obsluzLogowanie(event) {
+            event.preventDefault();
+            const inputEl = document.getElementById('accessCodeInput');
+            const errorMsg = document.getElementById('loginErrorMsg');
+            const wpisanyKod = (inputEl.value || '').trim();
+
+            if (wpisanyKod === DOSTEP_HASLO_PIN) {
+                try {
+                    localStorage.setItem(STORAGE_AUTH_KEY, DOSTEP_HASLO_PIN);
+                } catch (e) {
+                    console.warn("Nie udało się zapisać autoryzacji w localStorage:", e);
+                }
+                zastosujStanAutoryzacji(true);
+                uruchomAplikacjeBazy();
+            } else {
+                errorMsg.classList.remove('hidden');
+                inputEl.select();
+            }
+        }
+
+        function wylogujIZablokuj() {
+            try {
+                localStorage.removeItem(STORAGE_AUTH_KEY);
+            } catch (e) {
+                console.warn("Nie udało się wyczyścić autoryzacji:", e);
+            }
+            zastosujStanAutoryzacji(false);
+        }
+
+        function przelaczWidocznoscHasla() {
+            const inputEl = document.getElementById('accessCodeInput');
+            if (!inputEl) return;
+            inputEl.type = inputEl.type === 'password' ? 'text' : 'password';
+        }
+
+        /**
+         * Inicjalizacja danych i widoków wyszukiwarki po odblokowaniu ekranu
+         */
+        async function uruchomAplikacjeBazy() {
+            if (bazaZainicjalizowana) {
+                filtrujWyniki();
+                return;
+            }
+            bazaZainicjalizowana = true;
+
+            renderujKafelkiKategorii();
+
+            // Sprawdź, czy w kodzie lub w localStorage zapisano link do Arkusza Google
+            const zapisanyUrl = localStorage.getItem(STORAGE_CUSTOM_URL_KEY) || "";
+            const aktywnyUrlArkusza = (GOOGLE_SHEETS_CSV_URL && GOOGLE_SHEETS_CSV_URL.trim() !== "")
+                ? GOOGLE_SHEETS_CSV_URL.trim()
+                : zapisanyUrl;
+
+            if (aktywnyUrlArkusza) {
+                document.getElementById('liveCsvUrlInput').value = aktywnyUrlArkusza;
+                try {
+                    await wczytajZGoogleSheets(aktywnyUrlArkusza);
+                } catch (err) {
+                    // Brak sieci lub błąd pobierania -> spróbuj wczytać kopię offline z localStorage
+                    wczytajZPamieciOffline();
+                }
+            } else {
+                // Jeśli nie podano linku zewnętrznego, sprawdź czy istnieje zapisana pamięć offline
+                wczytajZPamieciOffline();
+            }
+
+            aktualizujStatystykiNaglowka();
+            wypelnijListeObszarow();
+            renderujKafelkiKategorii();
+            filtrujWyniki();
+
+            // Nasłuchiwanie zdarzeń na filtrach
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                const clearBtn = document.getElementById('clearSearchBtn');
+                if (e.target.value.length > 0) {
+                    clearBtn.classList.remove('hidden');
+                } else {
+                    clearBtn.classList.add('hidden');
+                }
+                filtrujWyniki();
+            });
+
+            document.getElementById('obszarFilter').addEventListener('change', filtrujWyniki);
+            document.getElementById('ksrgOnlyToggle').addEventListener('change', filtrujWyniki);
+        }
+
+        /**
+         * Dynamicznie uzupełnia listę rozwijaną obszarów na podstawie aktualnej bazy danych
+         */
+        function wypelnijListeObszarow() {
+            const select = document.getElementById('obszarFilter');
+            const aktualnyWybor = select.value;
+            
+            // Wyciągnij unikalne nazwy obszarów (z obsługą starszego cache z polem gmina) i posortuj alfabetycznie po polsku
+            const obszary = [...new Set(SPRZET_OSP.map(item => (item.obszar || item.gmina || '').trim()).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b, 'pl'));
+
+            select.innerHTML = `<option value="ALL">Wszystkie obszary (${obszary.length})</option>` +
+                obszary.map(o => `<option value="${escapeHtml(o)}">Obszar: ${escapeHtml(o)}</option>`).join('');
+
+            if (obszary.includes(aktualnyWybor)) {
+                select.value = aktualnyWybor;
+            }
+        }
+
+        /**
+         * Główna funkcja filtrująca bazę i aktualizująca widok
+         */
+        function filtrujWyniki() {
+            const query = document.getElementById('searchInput').value.toLowerCase().trim();
+            const obszar = document.getElementById('obszarFilter').value;
+            const tylkoKsrg = document.getElementById('ksrgOnlyToggle').checked;
+
+            // Pokaż/ukryj przycisk resetowania wszystkich filtrów
+            const resetAllBtn = document.getElementById('resetAllBtn');
+            if (query !== '' || obszar !== 'ALL' || tylkoKsrg || aktywnaKategoria !== 'ALL') {
+                resetAllBtn.classList.remove('hidden');
+            } else {
+                resetAllBtn.classList.add('hidden');
+            }
+
+            aktualniePrzefiltrowane = SPRZET_OSP.filter(item => {
+                const wartoscObszaru = (item.obszar || item.gmina || '').trim();
+
+                // 1. Filtr po wybranym kafelku sprzętu (unikatowa wartość z kolumny "sprzet")
+                if (aktywnaKategoria !== 'ALL' && (item.sprzet || '').trim().toLowerCase() !== aktywnaKategoria.trim().toLowerCase()) {
+                    return false;
+                }
+
+                // 2. Filtr KSRG
+                if (tylkoKsrg && !item.ksrg) {
+                    return false;
+                }
+
+                // 3. Filtr Obszaru
+                if (obszar !== 'ALL' && wartoscObszaru !== obszar) {
+                    return false;
+                }
+
+                // 4. Wyszukiwanie tekstowe (w nazwie sprzętu, jednostce, obszarze, kategorii, uwagach oraz KSRG)
+                if (query !== '') {
+                    const ksrgText = item.ksrg ? 'ksrg krajowy system' : 'spoza ksrg';
+                    const searchableBlob = `
+                        ${item.sprzet} 
+                        ${item.jednostka} 
+                        ${wartoscObszaru} 
+                        ${item.kategoria} 
+                        ${item.uwagi || ''} 
+                        ${ksrgText}
+                    `.toLowerCase();
+
+                    // Obsługa wielu słów wpisanych naraz (np. "dron opole")
+                    const slowa = query.split(/\s+/);
+                    const pasujeWszystko = slowa.every(slowo => searchableBlob.includes(slowo));
+                    if (!pasujeWszystko) return false;
+                }
+
+                return true;
+            });
+
+            renderujKartyWynikow(aktualniePrzefiltrowane);
+        }
+
+        /**
+         * Renderuje karty jednostek i sprzętu oraz aktualizuje licznik
+         */
+        function renderujKartyWynikow(wyniki) {
+            const grid = document.getElementById('resultsGrid');
+            const emptyState = document.getElementById('emptyState');
+            const summary = document.getElementById('resultsSummary');
+
+            // Oblicz liczbę unikalnych jednostek OSP w wynikach
+            const unikalneJednostki = new Set(wyniki.map(w => w.jednostka)).size;
+
+            if (wyniki.length === 0) {
+                grid.innerHTML = '';
+                grid.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                summary.innerHTML = `Znaleziono: <span class="text-fire-red font-bold">0 pozycji</span>`;
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            grid.classList.remove('hidden');
+
+            const odmianaPozycji = wyniki.length === 1 ? 'pozycję' : (wyniki.length < 5 ? 'pozycje' : 'pozycji');
+            const odmianaJednostek = unikalneJednostki === 1 ? 'jednostce' : 'jednostkach';
+            summary.innerHTML = `Znaleziono: <span class="text-fire-red font-extrabold">${wyniki.length} ${odmianaPozycji}</span> w <span class="text-slate-900 font-bold">${unikalneJednostki} ${odmianaJednostek}</span>`;
+
+            grid.innerHTML = wyniki.map(item => {
+                // Dobierz jednoznaczną ikonę odpowiadającą nazwie sprzętu
+                const ikonaSprzetu = pobierzIkoneDlaSprzetu(item.sprzet, item.kategoria);
+                const wartoscObszaru = item.obszar || item.gmina || 'Nieokreślony';
+
+                // Odznaka KSRG vs Spoza KSRG
+                const badgeKsrg = item.ksrg
+                    ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-extrabold bg-fire-yellow text-slate-950 border border-amber-400 shadow-xs shrink-0">
+                         <svg class="w-3.5 h-3.5 text-fire-red" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"/></svg>
+                         KSRG
+                       </span>`
+                    : `<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                         Spoza KSRG
+                       </span>`;
+
+                return `
+                    <article class="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition-all flex flex-col justify-between overflow-hidden">
+                        <div>
+                            <!-- Górny pasek karty: Nazwa jednostki + KSRG -->
+                            <div class="p-4 sm:p-5 pb-3 border-b border-slate-100 flex items-start justify-between gap-3">
+                                <div>
+                                    <h2 class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">
+                                        ${escapeHtml(item.jednostka)}
+                                    </h2>
+                                    <div class="flex items-center gap-1.5 text-xs font-medium text-slate-500 mt-1">
+                                        <svg class="w-3.5 h-3.5 text-fire-red shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                        </svg>
+                                        <span>Obszar: <strong class="text-slate-700">${escapeHtml(wartoscObszaru)}</strong></span>
+                                    </div>
+                                </div>
+                                ${badgeKsrg}
+                            </div>
+
+                            <!-- Środek i dół karty: Rodzaj i opis sprzętu oraz opcjonalne uwagi -->
+                            <div class="p-4 sm:p-5 pt-3.5 space-y-3">
+                                <div class="flex items-start gap-3">
+                                    <div class="w-10 h-10 rounded-xl bg-red-50 text-fire-red border border-red-100 flex items-center justify-center shrink-0 mt-0.5">
+                                        ${ikonaSprzetu}
+                                    </div>
+                                    <div>
+                                        <span class="inline-block text-[11px] font-bold uppercase tracking-wider text-fire-red mb-0.5">
+                                            ${escapeHtml(item.kategoria)}
+                                        </span>
+                                        <p class="text-sm font-bold text-slate-800 leading-snug">
+                                            ${escapeHtml(item.sprzet)}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                ${item.uwagi ? `
+                                    <div class="bg-slate-50 rounded-xl p-3 text-xs text-slate-600 border border-slate-100 leading-relaxed">
+                                        <span class="font-semibold text-slate-700">Uwagi operacyjne:</span> ${escapeHtml(item.uwagi)}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        /**
+         * Czyszczenie i resetowanie filtrów
+         */
+        function wyczyscSzukanie() {
+            const input = document.getElementById('searchInput');
+            input.value = '';
+            document.getElementById('clearSearchBtn').classList.add('hidden');
+            input.focus();
+            filtrujWyniki();
+        }
+
+        function resetujWszystkieFiltry() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('clearSearchBtn').classList.add('hidden');
+            document.getElementById('obszarFilter').value = 'ALL';
+            document.getElementById('ksrgOnlyToggle').checked = false;
+            aktywnaKategoria = 'ALL';
+            renderujKafelkiKategorii();
+            filtrujWyniki();
+        }
+
+        /**
+         * Buduje siatkę kafelków z unikatowych wartości kolumny "sprzet",
+         * posortowanych alfabetycznie (po polsku) za kafelkiem "Wszystkie".
+         */
+        function renderujKafelkiKategorii() {
+            const grid = document.getElementById('categoryGrid');
+            if (!grid) return;
+
+            const unikatoweSprzety = [...new Set(
+                SPRZET_OSP
+                    .map(item => (item.sprzet || '').trim())
+                    .filter(Boolean)
+            )].sort((a, b) => a.localeCompare(b, 'pl', { sensitivity: 'base' }));
+
+            const wszystkieAktywne = aktywnaKategoria === 'ALL';
+            const kafelekWszystkie = `
+                <button
+                    type="button"
+                    onclick="wybierzKategorieSprzetu('ALL')"
+                    class="min-h-[96px] p-2.5 rounded-xl border-2 transition flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer ${
+                        wszystkieAktywne
+                            ? 'bg-fire-red text-white border-fire-red shadow-md'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-fire-red/50 hover:bg-red-50/40'
+                    }"
+                >
+                    <div class="${wszystkieAktywne ? 'text-fire-yellow' : 'text-fire-red'}">
+                        ${pobierzIkoneDlaSprzetu('ALL')}
+                    </div>
+                    <span class="text-xs font-extrabold leading-tight line-clamp-2">Wszystkie</span>
+                </button>
+            `;
+
+            const kafelkiSprzetu = unikatoweSprzety.map(nazwaSprzetu => {
+                const dopasowanyElement = SPRZET_OSP.find(el => (el.sprzet || '').trim() === nazwaSprzetu);
+                const kategoriaPowiazana = dopasowanyElement ? dopasowanyElement.kategoria : '';
+                const czyAktywny = aktywnaKategoria.trim().toLowerCase() === nazwaSprzetu.toLowerCase();
+                const ikonaSvg = pobierzIkoneDlaSprzetu(nazwaSprzetu, kategoriaPowiazana);
+                const encodedArg = encodeURIComponent(nazwaSprzetu);
+
+                return `
+                    <button
+                        type="button"
+                        onclick="wybierzKategorieSprzetu(decodeURIComponent('${encodedArg}'))"
+                        title="${escapeHtml(nazwaSprzetu)}"
+                        class="min-h-[96px] p-2.5 rounded-xl border-2 transition flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer ${
+                            czyAktywny
+                                ? 'bg-fire-red text-white border-fire-red shadow-md'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-fire-red/50 hover:bg-red-50/40'
+                        }"
+                    >
+                        <div class="${czyAktywny ? 'text-fire-yellow' : 'text-fire-red'}">
+                            ${ikonaSvg}
+                        </div>
+                        <span class="text-xs font-bold leading-tight line-clamp-2">${escapeHtml(nazwaSprzetu)}</span>
+                    </button>
+                `;
+            }).join('');
+
+            grid.innerHTML = kafelekWszystkie + kafelkiSprzetu;
+        }
+
+        function wybierzKategorieSprzetu(nazwaSprzetu) {
+            aktywnaKategoria = nazwaSprzetu || 'ALL';
+            renderujKafelkiKategorii();
+            filtrujWyniki();
+        }
+
+        /**
+         * ============================================================================
+         * PAMIĘĆ OFFLINE (localStorage), STATYSTYKI NAGŁÓWKA I START APLIKACJI
+         * ============================================================================
+         */
+        function zapiszWPamieciOffline(dane, zrodlo = 'Google Sheets') {
+            try {
+                const timestamp = new Date().toLocaleString('pl-PL', {
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+                localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(dane));
+                localStorage.setItem(STORAGE_META_KEY, JSON.stringify({
+                    updatedAt: timestamp,
+                    source: zrodlo
+                }));
+            } catch (e) {
+                console.warn("Nie udało się zapisać pamięci offline:", e);
+            }
+        }
+
+        function wczytajZPamieciOffline() {
+            try {
+                const rawData = localStorage.getItem(STORAGE_DATA_KEY);
+                const rawMeta = localStorage.getItem(STORAGE_META_KEY);
+                if (!rawData) return false;
+
+                const parsed = JSON.parse(rawData);
+                if (!Array.isArray(parsed) || parsed.length === 0) return false;
+
+                SPRZET_OSP = parsed;
+                const meta = rawMeta ? JSON.parse(rawMeta) : {};
+                const badge = document.getElementById('dataSourceBadge');
+                if (badge) {
+                    badge.textContent = meta.updatedAt ? `Pamięć offline (${meta.updatedAt})` : "Pamięć offline";
+                    badge.className = "inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30 self-center";
+                }
+                return true;
+            } catch (e) {
+                console.warn("Nie udało się odczytać pamięci offline:", e);
+                return false;
+            }
+        }
+
+        function aktualizujStatystykiNaglowka() {
+            const subtitle = document.getElementById('headerStatsSubtitle');
+            if (!subtitle) return;
+
+            const liczbaPozycji = SPRZET_OSP.length;
+            const liczbaJednostek = new Set(SPRZET_OSP.map(item => (item.jednostka || '').trim()).filter(Boolean)).size;
+            const liczbaKsrg = new Set(SPRZET_OSP.filter(item => item.ksrg).map(item => (item.jednostka || '').trim()).filter(Boolean)).size;
+
+            subtitle.textContent = `Zasoby: ${liczbaPozycji} pozycji • Jednostki: ${liczbaJednostek} (w tym ${liczbaKsrg} w KSRG)`;
+        }
+
+        function aktualizujStanSieci() {
+            const banner = document.getElementById('offlineBanner');
+            const cacheDateEl = document.getElementById('offlineCacheDate');
+            if (!banner) return;
+
+            if (!navigator.onLine) {
+                try {
+                    const rawMeta = localStorage.getItem(STORAGE_META_KEY);
+                    const meta = rawMeta ? JSON.parse(rawMeta) : null;
+                    if (cacheDateEl) {
+                        cacheDateEl.textContent = (meta && meta.updatedAt) ? meta.updatedAt : 'wersja wbudowana';
+                    }
+                } catch (e) {
+                    if (cacheDateEl) cacheDateEl.textContent = 'wersja wbudowana';
+                }
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        window.addEventListener('online', aktualizujStanSieci);
+        window.addEventListener('offline', aktualizujStanSieci);
+
+        window.addEventListener('DOMContentLoaded', () => {
+            inicjalizujPWA();
+            aktualizujStanSieci();
+
+            const zalogowany = czyUzytkownikZalogowany();
+            zastosujStanAutoryzacji(zalogowany);
+            if (zalogowany) {
+                uruchomAplikacjeBazy();
+            }
+        });
+
+        /**
+         * ============================================================================
+         * INTEGRACJA Z ARKUSZEM GOOGLE (WCZYTYWANIE PLIKU CSV + ZAPIS OFFLINE)
+         * ============================================================================
+         */
+        function przygotujUrlCsvGoogleSheets(url) {
+            const czystyUrl = (url || '').trim();
+            // Jeśli wklejono standardowy link /edit lub /view do arkusza, zamień go na bezpośredni eksport CSV
+            const matchId = czystyUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+            if (matchId && !czystyUrl.includes('/d/e/') && !czystyUrl.includes('output=csv') && !czystyUrl.includes('format=csv')) {
+                const gidMatch = czystyUrl.match(/[#&?]gid=([0-9]+)/);
+                const gidParam = gidMatch ? `&gid=${gidMatch[1]}` : '';
+                return `https://docs.google.com/spreadsheets/d/${matchId[1]}/export?format=csv${gidParam}`;
+            }
+            return czystyUrl;
+        }
+
+        async function wczytajZGoogleSheets(csvUrl) {
+            try {
+                const docelowyUrl = przygotujUrlCsvGoogleSheets(csvUrl);
+                // Dodaj znacznik czasu, aby ominąć przestarzały cache podczas odświeżania online
+                const separator = docelowyUrl.includes('?') ? '&' : '?';
+                const fetchUrl = `${docelowyUrl}${separator}_t=${Date.now()}`;
+
+                const response = await fetch(fetchUrl);
+                if (!response.ok) throw new Error("Błąd sieci podczas pobierania arkusza.");
+                const csvText = await response.text();
+                
+                const parsedData = parsujCSV(csvText);
+                if (parsedData.length === 0) {
+                    throw new Error("Arkusz jest pusty lub ma nieprawidłowe nagłówki kolumn.");
+                }
+
+                SPRZET_OSP = parsedData;
+
+                // Zapisz w localStorage dla pracy offline
+                zapiszWPamieciOffline(parsedData, "Google Sheets");
+                localStorage.setItem(STORAGE_CUSTOM_URL_KEY, csvUrl);
+                
+                // Zaktualizuj plakietkę w nagłówku
+                const badge = document.getElementById('dataSourceBadge');
+                badge.textContent = "Połączono z Google Sheets";
+                badge.className = "inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 self-center";
+                
+                aktualizujStatystykiNaglowka();
+                return true;
+            } catch (error) {
+                console.error("Błąd wczytywania Google Sheets:", error);
+                throw error;
+            }
+        }
+
+        /**
+         * Prosty, odporny na cudzysłowy i polskie nazwy nagłówków parser CSV
+         */
+        function normalizujNaglowek(h) {
+            return String(h || '')
+                .replace(/^\uFEFF/, '')
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/ł/g, 'l')
+                .replace(/[^a-z0-9]/g, '')
+                .trim();
+        }
+
+        function mapujKluczKolumny(normHeader) {
+            if (!normHeader) return null;
+            if (['jednostka', 'jednostkaosp', 'osp', 'nazwajednostki', 'nazwaosp'].includes(normHeader)) return 'jednostka';
+            if (['obszar', 'nazwaobszaru', 'rejon', 'gmina', 'nazwagminy', 'miasto', 'miejscowosc'].includes(normHeader)) return 'obszar';
+            if (['ksrg', 'statusksrg', 'wstruktachksrg', 'system'].includes(normHeader)) return 'ksrg';
+            if (['kategoria', 'typ', 'typsprzetu', 'grupa', 'rodzaj'].includes(normHeader)) return 'kategoria';
+            if (['sprzet', 'rodzajsprzetu', 'nazwasprzetu', 'wyposazenie', 'model', 'opis'].includes(normHeader)) return 'sprzet';
+            if (['uwagi', 'informacje', 'dodatkowe', 'komentarz', 'opisdodatkowy'].includes(normHeader)) return 'uwagi';
+            return normHeader;
+        }
+
+        function parsujCSV(text) {
+            if (!text || text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+                throw new Error("Google zwróciło stronę logowania zamiast CSV. Upewnij się, że arkusz ma dostęp 'Każda osoba mająca link'.");
+            }
+
+            const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
+            if (lines.length < 2) return [];
+
+            // Wykryj separator (przecinek lub średnik)
+            const firstLine = lines[0];
+            const countSemi = (firstLine.match(/;/g) || []).length;
+            const countComma = (firstLine.match(/,/g) || []).length;
+            const separator = countSemi > countComma ? ';' : ',';
+
+            // Znajdź wiersz nagłówków (na wypadek gdyby w 1. wierszu był tytuł tabeli)
+            let headerRowIndex = 0;
+            let mappedHeaders = [];
+            for (let r = 0; r < Math.min(lines.length, 5); r++) {
+                const candidate = splitCsvLine(lines[r], separator).map(h => mapujKluczKolumny(normalizujNaglowek(h)));
+                if (candidate.includes('jednostka') || candidate.includes('sprzet') || candidate.includes('kategoria')) {
+                    headerRowIndex = r;
+                    mappedHeaders = candidate;
+                    break;
+                }
+            }
+
+            if (mappedHeaders.length === 0) {
+                mappedHeaders = splitCsvLine(lines[0], separator).map(h => mapujKluczKolumny(normalizujNaglowek(h)));
+            }
+
+            const result = [];
+            for (let i = headerRowIndex + 1; i < lines.length; i++) {
+                const values = splitCsvLine(lines[i], separator);
+                const row = {};
+                mappedHeaders.forEach((header, index) => {
+                    if (header) {
+                        row[header] = (values[index] || '').trim();
+                    }
+                });
+
+                // Jeśli brakuje osobnej kolumny 'sprzet', użyj 'kategoria' jako nazwy sprzętu
+                const nazwaSprzetu = row.sprzet || row.kategoria || '';
+                const kategoriaSprzetu = row.kategoria || row.sprzet || 'Inne';
+
+                if (row.jednostka && nazwaSprzetu) {
+                    const ksrgRaw = (row.ksrg || '').toLowerCase();
+                    result.push({
+                        jednostka: row.jednostka,
+                        ksrg: ['tak', 'true', '1', 'ksrg', 'yes', 'x'].includes(ksrgRaw),
+                        obszar: row.obszar || 'Nieokreślony',
+                        kategoria: kategoriaSprzetu,
+                        sprzet: nazwaSprzetu,
+                        uwagi: row.uwagi || ''
+                    });
+                }
+            }
+            return result;
+        }
+
+        function splitCsvLine(line, separator) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"') {
+                    inQuotes = !inQuotes;
+                } else if (char === separator && !inQuotes) {
+                    result.push(current);
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            result.push(current);
+            return result.map(val => val.replace(/^"|"$/g, '').trim());
+        }
+
+        /**
+         * Eksport aktualnie przefiltrowanych wyników do pliku CSV (dla sztabu / komendanta)
+         */
+        function eksportujCSV() {
+            if (aktualniePrzefiltrowane.length === 0) return;
+
+            const naglowki = ['Jednostka', 'KSRG', 'Obszar', 'Kategoria', 'Sprzet', 'Uwagi'];
+            const wiersze = aktualniePrzefiltrowane.map(item => [
+                item.jednostka,
+                item.ksrg ? 'TAK' : 'NIE',
+                item.obszar || item.gmina || '',
+                item.kategoria,
+                item.sprzet,
+                item.uwagi
+            ].map(pole => `"${String(pole || '').replace(/"/g, '""')}"`).join(';'));
+
+            // Dodaj BOM \uFEFF, aby Excel poprawnie otwierał polskie znaki
+            const csvContent = '\uFEFF' + [naglowki.join(';'), ...wiersze].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', `wykaz_sprzetu_osp_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        }
+
+        /**
+         * Obsługa modala z instrukcją Google Sheets
+         */
+        function otworzModalInstrukcji() {
+            document.getElementById('infoModal').classList.remove('hidden');
+        }
+
+        function zamknijModalInstrukcji() {
+            document.getElementById('infoModal').classList.add('hidden');
+        }
+
+        async function zaladujZFormularzaModala() {
+            const urlInput = document.getElementById('liveCsvUrlInput').value.trim();
+            const statusMsg = document.getElementById('modalStatusMsg');
+            
+            if (!urlInput) {
+                statusMsg.textContent = "Wklej poprawny link CSV z Arkusza Google.";
+                statusMsg.className = "text-xs font-semibold text-fire-red block";
+                return;
+            }
+
+            statusMsg.textContent = "Pobieranie danych z Arkusza Google...";
+            statusMsg.className = "text-xs font-semibold text-slate-600 block";
+
+            try {
+                await wczytajZGoogleSheets(urlInput);
+                wypelnijListeObszarow();
+                renderujKafelkiKategorii();
+                resetujWszystkieFiltry();
+                statusMsg.textContent = `Sukces! Wczytano i zapisano offline ${SPRZET_OSP.length} pozycji z Arkusza Google.`;
+                statusMsg.className = "text-xs font-bold text-emerald-700 block";
+            } catch (err) {
+                statusMsg.textContent = "Nie udało się wczytać arkusza. Sprawdź, czy został opublikowany jako CSV.";
+                statusMsg.className = "text-xs font-semibold text-fire-red block";
+            }
+        }
+
+        /**
+         * Zabezpieczenie przed wstrzyknięciem HTML (XSS)
+         */
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
